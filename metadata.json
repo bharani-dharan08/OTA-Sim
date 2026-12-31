@@ -1,0 +1,6 @@
+{
+  "name": "OTASim - Drone Cyber-Physical Exploitation Simulator",
+  "description": "Cyber-physical firmware and telemetry exploitation simulator for an ESP8266-mounted drone with 3D flight physics, OTA bootloader bypass, PID destabilization, acoustic TDOA spoofing, optical liveness bypass, and AWS IAM Cloud KMS exfiltration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

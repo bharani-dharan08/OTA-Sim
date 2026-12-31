@@ -1,0 +1,121 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'callsign', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'callsign', 'gamesPlayed', 'successfulInfiltrations', 'highestScore', 'createdAt', 'updatedAt']) &&
+             data.uid is string && data.uid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() <= 80 &&
+             data.callsign is string && data.callsign.size() <= 32 && data.callsign.matches('^[a-zA-Z0-9_\\-]+$') &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512)) &&
+             (!('gamesPlayed' in data) || (data.gamesPlayed is int && data.gamesPlayed >= 0)) &&
+             (!('successfulInfiltrations' in data) || (data.successfulInfiltrations is int && data.successfulInfiltrations >= 0)) &&
+             (!('highestScore' in data) || (data.highestScore is int && data.highestScore >= 0)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidGameSession(data) {
+      return data.keys().hasAll(['userId', 'status', 'currentPhase', 'alertLevel', 'score', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'status', 'currentPhase', 'alertLevel', 'score', 'timeElapsedSeconds', 'lastTerminalLog', 'createdAt', 'updatedAt']) &&
+             data.userId is string && data.userId.size() <= 128 &&
+             data.status in ['in_progress', 'won', 'lockdown', 'crashed'] &&
+             data.currentPhase is int && data.currentPhase >= 1 && data.currentPhase <= 6 &&
+             data.alertLevel is int && data.alertLevel >= 0 && data.alertLevel <= 100 &&
+             data.score is int && data.score >= 0 &&
+             (!('timeElapsedSeconds' in data) || (data.timeElapsedSeconds is int && data.timeElapsedSeconds >= 0)) &&
+             (!('lastTerminalLog' in data) || (data.lastTerminalLog is string && data.lastTerminalLog.size() <= 1000)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll(['userId', 'callsign', 'score', 'phasesCleared', 'alertLevel', 'timeTakenSeconds', 'createdAt']) &&
+             data.keys().hasOnly(['userId', 'callsign', 'score', 'phasesCleared', 'alertLevel', 'timeTakenSeconds', 'createdAt']) &&
+             data.userId is string && data.userId.size() <= 128 &&
+             data.callsign is string && data.callsign.size() <= 32 && data.callsign.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.score is int && data.score >= 0 &&
+             data.phasesCleared is int && data.phasesCleared >= 0 && data.phasesCleared <= 5 &&
+             data.alertLevel is int && data.alertLevel >= 0 && data.alertLevel <= 100 &&
+             data.timeTakenSeconds is int && data.timeTakenSeconds >= 0 &&
+             data.createdAt is timestamp;
+    }
+
+    // User Profile
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time;
+      allow delete: if false;
+
+      // User Game Sessions
+      match /sessions/{sessionId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         isValidGameSession(incoming()) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         isValidGameSession(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+    }
+
+    // Global Leaderboard
+    match /leaderboard/{entryId} {
+      allow read, list: if true;
+      allow create: if isSignedIn() &&
+                       isValidId(entryId) &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
